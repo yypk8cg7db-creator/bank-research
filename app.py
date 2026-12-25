@@ -134,12 +134,12 @@ dev = pd.read_csv(D / "dividend_events_2026.csv", dtype={"code": str})
 dev["code"] = dev["code"].str.zfill(6)
 ann = pd.read_csv(D / "ui_2026_announcements.csv", dtype={"code": str})
 
-# 把股息率并入指标长表，成为第15个指标
+# 把股息率并入指标长表，成为第15个指标（主口径：同花顺「股票获利率」= 最近年度每股现金分红 ÷ 最新价）
 for _, r in div.iterrows():
     met.loc[len(met)] = {"code": r["code"], "name": r["name"], "bank_type": r["bank_type"], "period": "2026Q3",
-                         "indicator_key": "dividend_yield", "indicator_name": "股息率", "dimension": "估值与回报",
-                         "unit": "%", "direction": "up", "value": r["dividend_yield"], "note": "近12个月每股现金分红 ÷ 最新收盘价",
-                         "source": "腾讯行情 + 巨潮分红", "report_date": ""}
+                         "indicator_key": "dividend_yield", "indicator_name": "股息率（股票获利率）", "dimension": "估值与回报",
+                         "unit": "%", "direction": "up", "value": r["dividend_yield"], "note": "同花顺股票获利率口径：最新年度每股现金分红 ÷ 最新收盘价",
+                         "source": "同花顺 F10 分红 + 腾讯行情", "report_date": ""}
 ORDER = ["revenue", "revenue_yoy", "net_profit", "net_profit_yoy", "total_assets", "roe", "nim", "npl", "coverage",
          "cet1", "tier1", "car", "eps", "bps", "dividend_yield"]
 IND = met.drop_duplicates("indicator_key").set_index("indicator_key").loc[ORDER].reset_index()
@@ -241,7 +241,7 @@ with st.sidebar:
     st.markdown("<div class='brand'>银行财报<br>研究台</div><div class='brand-sub'>BANK RESEARCH DESK</div>"
                 "<div class='brand-line'></div>", unsafe_allow_html=True)
     page = st.radio("导航", ["银行总览", "银行排名", "单家银行", "横向对比", "分红日历", "季度报告"], label_visibility="collapsed")
-    st.markdown("<div class='side-note'><b>2026 三季报</b><br>9 家样本银行<br>15 项指标 · 含股息率<br>行情日期 " + str(SNAP_DATE) + "<br>来源：巨潮 / AKShare / 腾讯行情</div>"
+    st.markdown("<div class='side-note'><b>2026 三季报</b><br>9 家样本银行<br>15 项指标 · 含股息率<br>行情日期 " + str(SNAP_DATE) + "<br>来源：巨潮 / 同花顺 / AKShare / 腾讯行情</div>"
                 "<div class='side-foot'>全量银行与历史趋势仍在接入中。<br>页面为本地演示版。</div>", unsafe_allow_html=True)
 
 
@@ -312,11 +312,11 @@ def page_overview():
 <p>营收增速：<b>{CODE2NAME[ry.idxmax()]}</b> 以 {ry.max():.2f}% 领先；<b>{CODE2NAME[ry.idxmin()]}</b> 最低（{ry.min():.2f}%）。</p>
 <p>利润增速：<b>{CODE2NAME[ny.idxmax()]}</b> 的归母净利润同比 {ny.max():.2f}%，为样本最高；<b>{CODE2NAME[ny.idxmin()]}</b> 仅 {ny.min():.2f}%。</p>
 <p>资产质量：<b>{CODE2NAME[PIV['npl'].idxmin()]}</b> 不良率最低（{PIV['npl'].min():.2f}%）；<b>{CODE2NAME[PIV['coverage'].idxmax()]}</b> 拨备覆盖率最高（{PIV['coverage'].max():.2f}%）。</p>
-<p>股息率：<b>{DIV['dividend_yield'].idxmax()}</b> 最高，{DIV['dividend_yield'].max():.2f}%（近 12 个月每股分红 {DIV.loc[DIV['dividend_yield'].idxmax(), 'ttm_dps']:.2f} 元 ÷ 最新价 {DIV.loc[DIV['dividend_yield'].idxmax(), 'price']:.2f} 元）。</p>
+<p>股息率（同花顺股票获利率）：<b>{CODE2NAME[DIV['dividend_yield'].idxmax()]}</b> 最高，{DIV['dividend_yield'].max():.2f}%（{DIV.loc[DIV['dividend_yield'].idxmax(), 'annual_year']} 年度每股现金分红 {DIV.loc[DIV['dividend_yield'].idxmax(), 'annual_dps']:.3f} 元 ÷ 最新价 {DIV.loc[DIV['dividend_yield'].idxmax(), 'price']:.2f} 元）；其近12个月 TTM 口径为 {DIV.loc[DIV['dividend_yield'].idxmax(), 'ttm_dividend_yield']:.2f}%。</p>
 <div class='small'>样本内比较，不代表全行业排名；数据日期 {SNAP_DATE}。</div></div>""", unsafe_allow_html=True)
 
     st.write("")
-    section("股息率 · 按最新收盘价", "近 12 个月已实施现金分红（按除权除息日滚动）÷ 最新收盘价 · 含税 · 每日更新")
+    section("股息率 · 同花顺股票获利率", "同花顺口径：最近年度每股现金分红 ÷ 最新收盘价 · 含税 · 每日更新；另列「近12个月 TTM」供参考")
     dd = div.sort_values("dividend_yield", ascending=False).reset_index(drop=True)
     # 最新财报披露日从 banks 取
     rdates = dict(zip(banks["name"], banks["report_date"]))
@@ -324,10 +324,11 @@ def page_overview():
     for i, r in dd.iterrows():
         rows.append([f"<span class='rk {'top' if i < 3 else ''}'>{i + 1}</span>", f"<b>{r['name']}</b>",
                      tag(r["bank_type"], TYPE_TAG.get(r["bank_type"], "")), f"{r['price']:.2f} 元",
-                     f"{r['ttm_dps']:.2f} 元", f"<b>{r['dividend_yield']:.2f}%</b>", rdates.get(r["name"], "")])
-    st.markdown(html_table(["#", "银行", "类型", "最新价", "近12月每股分红", "股息率", "最新财报披露日"], rows, numeric_from=3),
+                     f"{r.get('annual_dps', 0):.3f} 元", f"<b>{r['dividend_yield']:.2f}%</b>",
+                     f"{r.get('ttm_dividend_yield', 0):.2f}%", rdates.get(r["name"], "")])
+    st.markdown(html_table(["#", "银行", "类型", "最新价", "年度每股分红", "股息率（股票获利率）", "近12个月（TTM）", "最新财报披露日"], rows, numeric_from=3),
                 unsafe_allow_html=True)
-    st.markdown("<div class='small-muted'>价格时间：" + str(PRICE_TIME) + "（腾讯行情）· 行情日期 " + str(SNAP_DATE) + " · 下方即 2026 年分红日历与财报披露日</div>", unsafe_allow_html=True)
+    st.markdown("<div class='small-muted'>主口径＝同花顺「股票获利率」：最近年度（" + str(int(div["annual_year"].max())) + " 年度）每股现金分红 ÷ 最新价，含税；近12个月（TTM）为除权日滚动365天现金分红合计 ÷ 最新价。价格时间：" + str(PRICE_TIME) + "（腾讯行情）· 快照日期 " + str(SNAP_DATE) + " · 下方即 2026 年分红日历与财报披露日</div>", unsafe_allow_html=True)
 
     st.write("")
     section("分红日历 · 2026", "首页直接看：9 家银行的分红实施日（登记 / 除权 / 派息）与财报披露日；更完整的筛选与年度明细见左侧「分红日历」页")
@@ -481,7 +482,7 @@ def page_bank():
         with cols[i]:
             v = PIV.loc[code, k]
             if k == "dividend_yield":
-                kpi(lb, f"{v:.2f}", "%", f"最新价 {DIV.loc[code, 'price']:.2f} 元 · {SNAP_DATE[5:]}")
+                kpi(lb, f"{v:.2f}", "%", f"同花顺口径 · 现价 {DIV.loc[code, 'price']:.2f}")
             elif k == "nim":
                 kpi(lb, f"{v:.2f}", "%", "2026半年报（Q3未披露）" if code in NIM_H1 else "2026 三季报")
             else:
@@ -526,7 +527,7 @@ def page_bank():
     st.write("")
     section("股东回报 · 最近两次分红", "按除权除息日；含税")
     dr = div[div["code"] == code].iloc[0]
-    st.markdown(f"<div class='evdetail' style='font-size:13px'>最新价 <b>{dr['price']:.2f} 元</b>（{dr['price_time']}）　·　近 12 个月每股分红 <b>{dr['ttm_dps']:.4f} 元</b>　·　股息率 <b>{dr['dividend_yield']:.2f}%</b><br>{dr['payouts']}</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='evdetail' style='font-size:13px'>最新价 <b>{dr['price']:.2f} 元</b>（{dr['price_time']}）　·　{dr.get('annual_year', '')} 年度每股分红 <b>{dr.get('annual_dps', 0):.3f} 元</b>　·　股息率（同花顺股票获利率）<b>{dr['dividend_yield']:.2f}%</b>　·　近12个月 <b>{dr.get('ttm_dividend_yield', 0):.2f}%</b><br>{dr['payouts']}</div>", unsafe_allow_html=True)
     st.markdown("<div class='foot'>数据来自巨潮资讯、AKShare、腾讯行情 · 仅供研究，不构成投资建议</div>", unsafe_allow_html=True)
 
 
@@ -599,7 +600,7 @@ def page_calendar():
     with c[1]:
         kpi("最近一次派息", last_ev["date"][5:], "", f"{last_ev['name']} · 2026 年")
     with c[2]:
-        kpi("最高股息率", f"{div['dividend_yield'].max():.2f}", "%", f"{div.loc[div['dividend_yield'].idxmax(), 'name']} · 近12月")
+        kpi("最高股息率", f"{div['dividend_yield'].max():.2f}", "%", f"{div.loc[div['dividend_yield'].idxmax(), 'name']} · 同花顺股票获利率")
     with c[3]:
         kpi("股息率快照", str(SNAP_DATE)[5:], "", "每日按最新收盘价重算", dark=True)
 
@@ -651,12 +652,13 @@ def page_calendar():
         else:
             st.markdown("<div class='empty'>当前筛选下这个月没有事件。可以切换月份、事件类型或银行。</div>", unsafe_allow_html=True)
     with right:
-        section("股息率速览", "近 12 个月现金分红 ÷ 最新收盘价 · 含税")
+        section("股息率速览", "同花顺股票获利率（最新年度分红÷最新价）｜近12个月 TTM 参考 · 含税")
         dd = div.sort_values("dividend_yield", ascending=False)
         rows = []
         for _, r in dd.iterrows():
-            rows.append([f"<b>{r['name']}</b>", f"{r['price']:.2f}", f"{r['ttm_dps']:.4f}", f"<b>{r['dividend_yield']:.2f}%</b>"])
-        st.markdown(html_table(["银行", "最新价", "每股分红", "股息率"], rows, numeric_from=1), unsafe_allow_html=True)
+            rows.append([f"<b>{r['name']}</b>", f"{r['price']:.2f}", f"{r.get('annual_dps', 0):.3f}",
+                         f"<b>{r['dividend_yield']:.2f}%</b>", f"{r.get('ttm_dividend_yield', 0):.2f}%"])
+        st.markdown(html_table(["银行", "最新价", "年度每股分红", "股息率", "近12个月"], rows, numeric_from=1), unsafe_allow_html=True)
         st.markdown(f"<div class='small-muted'>快照日期 {SNAP_DATE} · 价格时间 {PRICE_TIME} · 每日收盘后自动重算并追加快照</div>", unsafe_allow_html=True)
 
     st.write("")
@@ -668,7 +670,7 @@ def page_calendar():
     rowsdf.sort(reverse=True)
     rows = [[f"<b>{r[1]}</b>", r[2], r[3], r[4], r[5]] for r in rowsdf]
     st.markdown(html_table(["银行", "分红方案（报告期）", "股权登记日", "除权除息日", "派息日"], rows, numeric_from=2), unsafe_allow_html=True)
-    st.markdown("<div class='small-muted'>口径：股息率 = 除权除息日落在最近 365 天内的已实施现金分红（每股、含税）之和 ÷ 最新收盘价。2025 年度末期与 2026 年中期等分红是否计入，以除权除息日为准。日历展示的是 2026 年已实施的 18 次分红（每次含登记/除权/派息三个日期）；2027 年分红待公告后进入。</div>", unsafe_allow_html=True)
+    st.markdown("<div class='small-muted'>口径：主股息率＝同花顺「股票获利率」：最近年度（2025 年度）现金分红（中报+年报，已实施、含税）÷ 最新收盘价，与同花顺默认股息率一致（如成都银行 0.921 元 ÷ 21.20 元 = 4.34%）；「近12个月」为除权日滚动 365 天的现金分红 ÷ 最新价，口径更宽（成都银行 1.41 元 ÷ 21.20 元 = 6.65%），仅作参考。日历展示 2026 年已实施的 18 次分红（每次含登记/除权/派息三个日期）。</div>", unsafe_allow_html=True)
     st.markdown("<div class='foot'>数据来自巨潮资讯、腾讯行情 · 仅供研究，不构成投资建议</div>", unsafe_allow_html=True)
 
 
@@ -682,7 +684,7 @@ def build_report(code=None):
         L.append(f"- 营收增速：{CODE2NAME[ry.idxmax()]} 最高（{ry.max():.2f}%），{CODE2NAME[ry.idxmin()]} 最低（{ry.min():.2f}%）。")
         L.append(f"- 归母净利润增速：{CODE2NAME[ny.idxmax()]} 最高（{ny.max():.2f}%），{CODE2NAME[ny.idxmin()]} 最低（{ny.min():.2f}%）。")
         L.append(f"- 资产质量：不良率最低的是 {CODE2NAME[PIV['npl'].idxmin()]}（{PIV['npl'].min():.2f}%）；拨备覆盖率最高的是 {CODE2NAME[PIV['coverage'].idxmax()]}（{PIV['coverage'].max():.2f}%）。")
-        L.append(f"- 股息率（近12个月 ÷ 最新收盘价）最高为 {DIV['dividend_yield'].idxmax()} {DIV['dividend_yield'].max():.2f}%；最低为 {DIV['dividend_yield'].idxmin()} {DIV['dividend_yield'].min():.2f}%。")
+        L.append(f"- 股息率（同花顺股票获利率口径）最高为 {CODE2NAME[DIV['dividend_yield'].idxmax()]} {DIV['dividend_yield'].max():.2f}%；最低为 {CODE2NAME[DIV['dividend_yield'].idxmin()]} {DIV['dividend_yield'].min():.2f}%。")
         L += ["", "## 二、主要指标（2026 年三季报）", "",
               "| 银行 | 类型 | 营业收入(亿) | 营收同比 | 归母净利(亿) | 净利同比 | ROE | 净息差 | 不良率 | 拨备覆盖率 | 核心一级 | 股息率 | 财报披露日 |",
               "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
@@ -690,7 +692,7 @@ def build_report(code=None):
             c = b["code"]; v = PIV.loc[c]
             nim = f"{v['nim']:.2f}%" + ("*" if c in NIM_H1 else "")
             L.append(f"| {b['name']} | {b['type']} | {v['revenue']:.2f} | {v['revenue_yoy']:.2f}% | {v['net_profit']:.2f} | {v['net_profit_yoy']:.2f}% | {v['roe']:.2f}% | {nim} | {v['npl']:.2f}% | {v['coverage']:.2f}% | {v['cet1']:.2f}% | {v['dividend_yield']:.2f}% | {b['report_date']} |")
-        L += ["", "注：ROE 为前三季度累计、未年化（AKShare 财务摘要口径）；净息差带 * 者为 2026 年半年报披露（江苏、成都、杭州三季报未披露）；股息率按 " + str(SNAP_DATE) + " 收盘价计算，近 12 个月现金分红除以最新价。"]
+        L += ["", "注：ROE 为前三季度累计、未年化（AKShare 财务摘要口径）；净息差带 * 者为 2026 年半年报披露（江苏、成都、杭州三季报未披露）；股息率主口径为同花顺「股票获利率」= 2025 年度每股现金分红 ÷ " + str(SNAP_DATE) + " 最新收盘价，近12个月 TTM 股息率见 CSV 的 ttm_dividend_yield 列。"]
         return "\n".join(L)
     b = banks[banks["code"] == code].iloc[0]
     v = PIV.loc[code]
@@ -703,7 +705,7 @@ def build_report(code=None):
     L.append(f"- 净息差 {v['nim']:.2f}%{nim_note}。")
     L.append(f"- 不良贷款率 {v['npl']:.2f}%；拨备覆盖率 {v['coverage']:.2f}%。")
     L.append(f"- 核心一级资本充足率 {v['cet1']:.2f}%，一级资本充足率 {v['tier1']:.2f}%，资本充足率 {v['car']:.2f}%。")
-    L.append(f"- 股息率 {v['dividend_yield']:.2f}%（最新价 {DIV.loc[code, 'price']:.2f} 元，近 12 个月每股现金分红 {DIV.loc[code, 'ttm_dps']:.4f} 元，快照 {SNAP_DATE}）。")
+    L.append(f"- 股息率 {v['dividend_yield']:.2f}%（同花顺股票获利率口径：{DIV.loc[code, 'annual_year']} 年度每股现金分红 {DIV.loc[code, 'annual_dps']:.3f} 元 ÷ 最新价 {DIV.loc[code, 'price']:.2f} 元，快照 {SNAP_DATE}）；近12个月 TTM 口径为 {DIV.loc[code, 'ttm_dividend_yield']:.2f}%。")
     L += ["", "## 二、2026 年三个季度的累计轨迹（亿元）", "", "| 报告期 | 营业收入 | 归母净利润 | ROE(%) | 基本EPS(元) |", "|---|---:|---:|---:|---:|"]
     for _, t in trend[trend["code"] == code].iterrows():
         L.append(f"| {t['period']} | {t['revenue']:.2f} | {t['net_profit']:.2f} | {t['roe']:.2f} | {t['eps']:.2f} |")
@@ -711,7 +713,7 @@ def build_report(code=None):
           "- 营业收入、归母净利润、ROE、EPS、每股净资产来自 AKShare 财务摘要，已与 2026 年三季报核对一致。",
           "- 不良率、拨备覆盖率、资本充足率来自 2026 年三季报原文（集团并表口径）；招商银行资本充足率为高级法。",
           "- 净息差为各行 2026 年三季报披露值；江苏、成都、杭州三季报未披露，采用 2026 年半年报值并标注。",
-          "- 股息率为近 12 个月已实施现金分红 ÷ " + str(SNAP_DATE) + " 最新收盘价，含税；分红日期见分红日历。"]
+          "- 股息率主口径为同花顺「股票获利率」= 最近年度每股现金分红 ÷ " + str(SNAP_DATE) + " 最新收盘价，含税；另有近12个月 TTM 参考。分红日期见分红日历。"]
     return "\n".join(L)
 
 
