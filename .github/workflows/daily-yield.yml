@@ -52,7 +52,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dividend_yield_snapshot.csv dividends_history.csv
+          git add dividend_yield_snapshot.csv dividends_history.csv ths_dividends.csv
           if git diff --cached --quiet; then
             echo "No data changes; nothing to commit."
           else
