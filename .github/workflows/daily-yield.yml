@@ -1,0 +1,61 @@
+name: Daily dividend yield update
+
+on:
+  schedule:
+    # 08:30 UTC = 16:30 Beijing (after A-share close); Monday-Friday
+    - cron: "30 8 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-dividend-yield
+  cancel-in-progress: false
+
+jobs:
+  update-dividend-yield:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install core dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests pandas
+
+      - name: Install akshare (optional, for dividend history refresh)
+        continue-on-error: true
+        run: pip install akshare==1.18.88
+
+      - name: Update dividend yield snapshot
+        run: python update_dividend_yield.py --refresh-dividends
+
+      - name: Show snapshot
+        run: |
+          python - <<'PY'
+          import pandas as pd
+          d = pd.read_csv('dividend_yield_snapshot.csv')
+          print(d[['name', 'price', 'ttm_dps', 'dividend_yield', 'snapshot_date']].to_string(index=False))
+          PY
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dividend_yield_snapshot.csv dividends_history.csv
+          if git diff --cached --quiet; then
+            echo "No data changes; nothing to commit."
+          else
+            git commit -m "chore: daily dividend yield update ($(TZ=Asia/Shanghai date +%F))"
+            git push
+          fi
